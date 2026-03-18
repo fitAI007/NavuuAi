@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Video Generator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #12121a;
+      --card: #1a1a28;
+      --border: #2a2a40;
+      --accent: #7c6cff;
+      --accent2: #ff6c9d;
+      --text: #e8e8f0;
+      --muted: #7878a0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Animated background blobs */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -200px; left: -200px;
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(124,108,255,0.15) 0%, transparent 70%);
+      animation: blob1 8s ease-in-out infinite alternate;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: -200px; right: -200px;
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(255,108,157,0.12) 0%, transparent 70%);
+      animation: blob2 10s ease-in-out infinite alternate;
+      pointer-events: none;
+      z-index: 0;
+    }
+    @keyframes blob1 { from { transform: translate(0,0) scale(1); } to { transform: translate(80px, 60px) scale(1.2); } }
+    @keyframes blob2 { from { transform: translate(0,0) scale(1); } to { transform: translate(-60px, -80px) scale(1.15); } }
+
+    .container {
+      width: 100%;
+      max-width: 760px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(124,108,255,0.15);
+      border: 1px solid rgba(124,108,255,0.3);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 6px 16px;
+      border-radius: 100px;
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 6vw, 3.5rem);
+      font-weight: 800;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #fff 0%, var(--accent) 50%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 12px;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 16px;
+      font-weight: 300;
+    }
+
+    /* API Token Section */
+    .token-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    .token-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .token-label .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #ff4d4d;
+    }
+    .token-label .dot.active { background: #4dff91; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    .token-row {
+      display: flex;
+      gap: 10px;
+    }
+    .token-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .token-input:focus { border-color: var(--accent); }
+    .save-btn {
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      padding: 12px 20px;
+      color: #fff;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      white-space: nowrap;
+    }
+    .save-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    .token-hint {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .token-hint a { color: var(--accent); text-decoration: none; }
+
+    /* Main card */
+    .main-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      margin-bottom: 24px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+
+    textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 15px;
+      resize: vertical;
+      min-height: 110px;
+      outline: none;
+      transition: border-color 0.2s;
+      line-height: 1.6;
+    }
+    textarea:focus { border-color: var(--accent); }
+    textarea::placeholder { color: var(--muted); }
+
+    /* Style selector */
+    .styles-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+      margin-bottom: 24px;
+    }
+    .style-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 6px 14px;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+      user-select: none;
+    }
+    .style-chip:hover { border-color: var(--accent); color: var(--text); }
+    .style-chip.active {
+      background: rgba(124,108,255,0.2);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Model selector */
+    .model-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .model-card {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .model-card:hover { border-color: var(--accent); }
+    .model-card.active {
+      background: rgba(124,108,255,0.1);
+      border-color: var(--accent);
+    }
+    .model-name {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .model-desc {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Generate button */
+    .generate-btn {
+      width: 100%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none;
+      border-radius: 14px;
+      padding: 18px;
+      color: #fff;
+      font-family: 'Syne', sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.3s;
+      letter-spacing: 0.5px;
+      position: relative;
+      overflow: hidden;
+    }
+    .generate-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.1);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .generate-btn:hover::before { opacity: 1; }
+    .generate-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(124,108,255,0.4); }
+    .generate-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    /* Loading */
+    .loading-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 48px 32px;
+      text-align: center;
+      display: none;
+    }
+    .spinner {
+      width: 56px; height: 56px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .loading-sub { color: var(--muted); font-size: 14px; }
+    .loading-bar {
+      width: 100%;
+      height: 4px;
+      background: var(--surface);
+      border-radius: 100px;
+      margin-top: 24px;
+      overflow: hidden;
+    }
+    .loading-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 100px;
+      animation: progress 45s linear forwards;
+    }
+    @keyframes progress { from { width: 0%; } to { width: 95%; } }
+
+    /* Result */
+    .result-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px;
+      display: none;
+    }
+    .result-box video {
+      width: 100%;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      background: #000;
+    }
+    .result-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .dl-btn {
+      flex: 1;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none;
+      border-radius: 10px;
+      padding: 14px;
+      color: #fff;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .dl-btn:hover { opacity: 0.85; }
+    .new-btn {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .new-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Error */
+    .error-box {
+      background: rgba(255,77,77,0.1);
+      border: 1px solid rgba(255,77,77,0.3);
+      border-radius: 14px;
+      padding: 16px 20px;
+      color: #ff8080;
+      font-size: 14px;
+      display: none;
+      margin-top: 16px;
+    }
+
+    /* Prompt examples */
+    .examples {
+      margin-top: 16px;
+    }
+    .examples-title {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .example-tag {
+      display: inline-block;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+      margin: 3px;
+      transition: all 0.2s;
+    }
+    .example-tag:hover { color: var(--text); border-color: var(--accent); }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 40px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="badge">✦ Powered by Hugging Face AI</div>
+    <h1>AI Video<br/>Generator</h1>
+    <p class="subtitle">Type a prompt → Get a video. Free. No limits.</p>
+  </header>
+
+  <!-- Token Section -->
+  <div class="token-section">
+    <div class="token-label">
+      <span class="dot" id="tokenDot"></span>
+      <span id="tokenStatus">API Token Required</span>
+    </div>
+    <div class="token-row">
+      <input type="password" class="token-input" id="tokenInput" placeholder="hf_xxxxxxxxxxxxxxxxxxxxxxxx" />
+      <button class="save-btn" onclick="saveToken()">Save Token</button>
+    </div>
+    <p class="token-hint">
+      Free token lo: <a href="https://huggingface.co/settings/tokens" target="_blank">huggingface.co/settings/tokens</a>
+    </p>
+  </div>
+
+  <!-- Main Generator -->
+  <div class="main-card">
+
+    <label>📝 Apna Prompt Likho</label>
+    <textarea id="promptInput" placeholder="Example: A teacher writing English words on a blackboard in a bright classroom, cinematic lighting..."></textarea>
+
+    <div class="examples">
+      <div class="examples-title">Quick Examples →</div>
+      <span class="example-tag" onclick="setPrompt(this)">Teacher on blackboard</span>
+      <span class="example-tag" onclick="setPrompt(this)">Sunset over mountains</span>
+      <span class="example-tag" onclick="setPrompt(this)">Ocean waves slow motion</span>
+      <span class="example-tag" onclick="setPrompt(this)">City time lapse at night</span>
+      <span class="example-tag" onclick="setPrompt(this)">Flower blooming in sunlight</span>
+    </div>
+
+    <div style="margin-top:24px">
+      <label>🎨 Style</label>
+      <div class="styles-grid">
+        <span class="style-chip active" onclick="selectStyle(this)">Cinematic</span>
+        <span class="style-chip" onclick="selectStyle(this)">Realistic</span>
+        <span class="style-chip" onclick="selectStyle(this)">Anime</span>
+        <span class="style-chip" onclick="selectStyle(this)">Cartoon</span>
+        <span class="style-chip" onclick="selectStyle(this)">Documentary</span>
+        <span class="style-chip" onclick="selectStyle(this)">4K Ultra HD</span>
+      </div>
+    </div>
+
+    <label>🤖 Model Choose Karo</label>
+    <div class="model-row">
+      <div class="model-card active" onclick="selectModel(this, 'damo-vilab/text-to-video-ms-1.7b')">
+        <div class="model-name">Text-to-Video v1.7B</div>
+        <div class="model-desc">Fast • Good quality • Recommended</div>
+      </div>
+      <div class="model-card" onclick="selectModel(this, 'ali-vilab/i2vgen-xl')">
+        <div class="model-name">I2VGen-XL</div>
+        <div class="model-desc">Slow • Higher quality</div>
+      </div>
+    </div>
+
+    <button class="generate-btn" id="genBtn" onclick="generateVideo()">
+      ⚡ Generate Video
+    </button>
+
+    <div class="error-box" id="errorBox"></div>
+  </div>
+
+  <!-- Loading -->
+  <div class="loading-box" id="loadingBox">
+    <div class="spinner"></div>
+    <div class="loading-title">Video Ban Raha Hai...</div>
+    <div class="loading-sub">AI video generate kar raha hai, 30-60 seconds lagenge ☕</div>
+    <div class="loading-bar"><div class="loading-bar-fill" id="progressBar"></div></div>
+  </div>
+
+  <!-- Result -->
+  <div class="result-box" id="resultBox">
+    <video id="resultVideo" controls autoplay loop></video>
+    <div class="result-actions">
+      <button class="dl-btn" onclick="downloadVideo()">⬇ Download Video</button>
+      <button class="new-btn" onclick="resetApp()">+ New Video</button>
+    </div>
+  </div>
+
+  <footer>
+    Free AI Video Generator &nbsp;•&nbsp; Built with Hugging Face API &nbsp;•&nbsp; Deploy on GitHub Pages
+  </footer>
+
+</div>
+
+<script>
+  let selectedStyle = 'Cinematic';
+  let selectedModel = 'damo-vilab/text-to-video-ms-1.7b';
+  let videoBlob = null;
+  let hfToken = localStorage.getItem('hf_token') || '';
+
+  // On load
+  window.onload = () => {
+    if (hfToken) {
+      document.getElementById('tokenInput').value = hfToken;
+      setTokenActive();
+    }
+  };
+
+  function saveToken() {
+    const val = document.getElementById('tokenInput').value.trim();
+    if (!val.startsWith('hf_')) {
+      alert('Valid token "hf_" se shuru hona chahiye!');
+      return;
+    }
+    hfToken = val;
+    localStorage.setItem('hf_token', hfToken);
+    setTokenActive();
+    alert('Token save ho gaya! ✅');
+  }
+
+  function setTokenActive() {
+    document.getElementById('tokenDot').classList.add('active');
+    document.getElementById('tokenStatus').textContent = 'Token Active ✓';
+  }
+
+  function selectStyle(el) {
+    document.querySelectorAll('.style-chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    selectedStyle = el.textContent;
+  }
+
+  function selectModel(el, model) {
+    document.querySelectorAll('.model-card').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    selectedModel = model;
+  }
+
+  function setPrompt(el) {
+    const prompts = {
+      'Teacher on blackboard': 'A friendly Indian teacher writing English vocabulary words on a blackboard in a bright classroom, students listening, cinematic lighting, realistic',
+      'Sunset over mountains': 'A beautiful golden sunset over mountain peaks, dramatic clouds, cinematic 4K, time lapse',
+      'Ocean waves slow motion': 'Slow motion ocean waves crashing on a beach, crystal clear water, cinematic, 4K',
+      'City time lapse at night': 'City skyline time lapse at night, light trails, busy streets, cinematic',
+      'Flower blooming in sunlight': 'A flower slowly blooming in morning sunlight, macro shot, cinematic, soft lighting'
+    };
+    document.getElementById('promptInput').value = prompts[el.textContent] || el.textContent;
+  }
+
+  async function generateVideo() {
+    const prompt = document.getElementById('promptInput').value.trim();
+
+    if (!hfToken) {
+      showError('Pehle Hugging Face API Token save karo! ऊपर token input mein daalo.');
+      return;
+    }
+    if (!prompt) {
+      showError('Prompt khali hai! Kuch likho pehle.');
+      return;
+    }
+
+    const fullPrompt = `${prompt}, ${selectedStyle} style, high quality`;
+
+    hideError();
+    showLoading();
+    document.getElementById('genBtn').disabled = true;
+
+    // Reset progress bar animation
+    const bar = document.getElementById('progressBar');
+    bar.style.animation = 'none';
+    bar.offsetHeight; // reflow
+    bar.style.animation = 'progress 60s linear forwards';
+
+    try {
+      const response = await fetch(
+        `https://api-inference.huggingface.co/models/${selectedModel}`,
+        {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${hfToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            inputs: fullPrompt,
+            parameters: { num_inference_steps: 25 }
+          })
+        }
+      );
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        if (response.status === 503) {
+          throw new Error('Model abhi load ho raha hai, 30 second baad phir try karo 🔄');
+        } else if (response.status === 401) {
+          throw new Error('Token galat hai! Check karo aur dobara save karo.');
+        } else {
+          throw new Error(err.error || `Error ${response.status}: Try again`);
+        }
+      }
+
+      const blob = await response.blob();
+      videoBlob = blob;
+      const url = URL.createObjectURL(blob);
+
+      hideLoading();
+      showResult(url);
+
+    } catch (err) {
+      hideLoading();
+      showError('❌ ' + err.message);
+      document.getElementById('genBtn').disabled = false;
+    }
+  }
+
+  function showLoading() {
+    document.getElementById('loadingBox').style.display = 'block';
+    document.getElementById('resultBox').style.display = 'none';
+  }
+
+  function hideLoading() {
+    document.getElementById('loadingBox').style.display = 'none';
+  }
+
+  function showResult(url) {
+    const video = document.getElementById('resultVideo');
+    video.src = url;
+    document.getElementById('resultBox').style.display = 'block';
+    document.getElementById('genBtn').disabled = false;
+  }
+
+  function showError(msg) {
+    const box = document.getElementById('errorBox');
+    box.textContent = msg;
+    box.style.display = 'block';
+  }
+
+  function hideError() {
+    document.getElementById('errorBox').style.display = 'none';
+  }
+
+  function downloadVideo() {
+    if (!videoBlob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(videoBlob);
+    a.download = 'ai-generated-video.mp4';
+    a.click();
+  }
+
+  function resetApp() {
+    document.getElementById('resultBox').style.display = 'none';
+    document.getElementById('promptInput').value = '';
+    videoBlob = null;
+    document.getElementById('genBtn').disabled = false;
+  }
+</script>
+</body>
+</html>
